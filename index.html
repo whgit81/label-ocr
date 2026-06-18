@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>硬體標籤辨識工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; padding: 24px 16px; }
+  .container { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #666; margin-bottom: 20px; }
+
+  /* API Key bar */
+  .apikey-bar { display: flex; gap: 8px; align-items: center; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .apikey-bar label { font-size: 12px; color: #666; white-space: nowrap; }
+  .apikey-bar input { flex: 1; border: none; font-size: 13px; font-family: monospace; outline: none; background: transparent; color: #1a1a1a; }
+  .apikey-bar .save-btn { font-size: 12px; padding: 4px 10px; border: 1px solid #ccc; border-radius: 6px; background: transparent; cursor: pointer; white-space: nowrap; }
+  .apikey-bar .save-btn:hover { background: #f0f0f0; }
+  .apikey-status { font-size: 11px; margin-left: 4px; }
+
+  /* Upload */
+  .upload-zone { border: 1.5px dashed #ccc; border-radius: 12px; padding: 28px; text-align: center; cursor: pointer; background: #fff; position: relative; transition: background 0.15s; }
+  .upload-zone:hover { background: #fafafa; }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 32px; margin-bottom: 8px; }
+  .upload-zone p { font-size: 14px; font-weight: 500; }
+  .upload-zone small { font-size: 12px; color: #888; }
+  .preview-img { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 14px; object-fit: contain; }
+  .status { font-size: 13px; color: #555; margin: 8px 0 4px; min-height: 20px; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; font-size: 14px; font-weight: 500; border: 1px solid #ccc; border-radius: 8px; background: transparent; cursor: pointer; color: #1a1a1a; transition: background 0.12s; }
+  .btn:hover { background: #f0f0f0; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .btn-primary:hover { background: #333; }
+  .btn-sm { padding: 6px 12px; font-size: 13px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+  /* Results */
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; overflow: hidden; margin-top: 16px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e8e8e8; background: #fafafa; }
+  .card-header h3 { font-size: 14px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: #888; padding: 8px 14px; background: #fafafa; border-bottom: 1px solid #e8e8e8; }
+  td { padding: 8px 14px; border-bottom: 1px solid #f0f0f0; }
+  tr:last-child td { border-bottom: none; }
+  .field-label { color: #555; font-size: 13px; }
+  .val-input { border: none; background: transparent; font-size: 14px; color: #1a1a1a; width: 100%; outline: none; }
+  .val-input:focus { outline: 1.5px solid #4a90e2; border-radius: 4px; padding: 1px 4px; }
+
+  .badge { display: inline-block; padding: 2px 8px; font-size: 11px; border-radius: 999px; font-weight: 500; }
+  .badge-ok { background: #e6f4e6; color: #2d7a2d; }
+  .badge-warn { background: #fff3cd; color: #856404; }
+
+  /* History */
+  .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-sn { font-family: monospace; font-size: 12px; color: #888; margin-left: 8px; }
+
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #ccc; border-top-color: #1a1a1a; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .divider { height: 1px; background: #e8e8e8; margin: 16px 0; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔍 硬體標籤辨識工具</h1>
+  <p class="subtitle">上傳標籤照片，AI 自動擷取所有欄位並匯出 CSV</p>
+
+  <!-- API Key -->
+  <div class="apikey-bar">
+    <label>API Key</label>
+    <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." autocomplete="off" />
+    <button class="save-btn" id="saveKeyBtn">儲存</button>
+    <span class="apikey-status" id="apiKeyStatus"></span>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="dropZone">
+    <input type="file" accept="image/*" id="fileInput" />
+    <div class="upload-icon">📷</div>
+    <p>點擊或拖曳上傳標籤照片</p>
+    <small>支援 JPG、PNG、HEIC、WebP</small>
+    <img id="previewImg" class="preview-img" style="display:none;" />
+  </div>
+  <div class="status" id="statusMsg"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="scanBtn" disabled>🔎 辨識標籤</button>
+    <button class="btn" id="clearBtn" style="display:none;">✕ 清除</button>
+  </div>
+
+  <!-- Results -->
+  <div id="results" style="display:none;">
+    <div class="divider"></div>
+    <div class="card">
+      <div class="card-header">
+        <h3>辨識結果 <span id="confBadge" class="badge" style="margin-left:6px;"></span></h3>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" id="copyBtn">📋 複製</button>
+          <button class="btn btn-sm" id="exportBtn">⬇ 匯出 CSV</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th style="width:35%;">欄位</th><th>數值（可直接編輯）</th></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn" id="saveBtn">＋ 加入記錄清單</button>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div id="historySection" style="display:none;">
+    <div class="divider"></div>
+    <div class="card">
+      <div class="card-header">
+        <h3>已登錄清單 <span id="histCount" style="font-size:12px;color:#888;font-weight:400;"></span></h3>
+        <button class="btn btn-sm" id="exportAllBtn">📊 全部匯出 CSV</button>
+      </div>
+      <div id="histList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentData = [];
+let records = [];
+let imgBase64 = '';
+let imgMime = 'image/jpeg';
+
+// --- API Key ---
+const apiKeyInput = document.getElementById('apiKeyInput');
+const apiKeyStatus = document.getElementById('apiKeyStatus');
+
+(function loadKey() {
+  const saved = localStorage.getItem('anthropic_api_key');
+  if (saved) { apiKeyInput.value = saved; apiKeyStatus.textContent = '✓ 已載入'; apiKeyStatus.style.color = '#2d7a2d'; }
+})();
+
+document.getElementById('saveKeyBtn').addEventListener('click', () => {
+  const k = apiKeyInput.value.trim();
+  if (!k.startsWith('sk-ant-')) { apiKeyStatus.textContent = '格式錯誤'; apiKeyStatus.style.color = '#c00'; return; }
+  localStorage.setItem('anthropic_api_key', k);
+  apiKeyStatus.textContent = '✓ 已儲存'; apiKeyStatus.style.color = '#2d7a2d';
+});
+
+function getKey() { return apiKeyInput.value.trim() || localStorage.getItem('anthropic_api_key') || ''; }
+
+// --- File Upload ---
+const fileInput = document.getElementById('fileInput');
+const previewImg = document.getElementById('previewImg');
+const statusMsg = document.getElementById('statusMsg');
+const scanBtn = document.getElementById('scanBtn');
+const clearBtn = document.getElementById('clearBtn');
+
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  imgMime = file.type || 'image/jpeg';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    imgBase64 = ev.target.result.split(',')[1];
+    previewImg.src = ev.target.result; previewImg.style.display = 'block';
+    scanBtn.disabled = false; clearBtn.style.display = 'inline-flex';
+    statusMsg.textContent = '✓ 照片已載入，點擊「辨識標籤」開始';
+    document.getElementById('results').style.display = 'none'; currentData = [];
+  };
+  reader.readAsDataURL(file);
+});
+
+clearBtn.addEventListener('click', () => {
+  fileInput.value = ''; previewImg.style.display = 'none'; previewImg.src = '';
+  imgBase64 = ''; scanBtn.disabled = true; clearBtn.style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+  statusMsg.textContent = ''; currentData = [];
+});
+
+// --- Scan ---
+scanBtn.addEventListener('click', async () => {
+  const key = getKey();
+  if (!key) { statusMsg.textContent = '⚠ 請先輸入並儲存 API Key'; return; }
+  if (!imgBase64) return;
+  scanBtn.disabled = true;
+  scanBtn.innerHTML = '<span class="spinner"></span> 辨識中...';
+  statusMsg.textContent = 'AI 正在分析標籤...';
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-allow-cors': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 1000,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: imgMime, data: imgBase64 } },
+            { type: 'text', text: `請仔細辨識這張硬體設備標籤上的所有文字資訊。
+回傳純 JSON 格式，不要任何 markdown 或說明文字。
+格式：{"confidence":"high","fields":[{"label":"欄位名","value":"數值"}]}
+請擷取所有可見欄位，包含 HW、SW、S/N、IMEI、ICCID、型號、製造日期、製造商、產地、電源規格等。無法辨識標記為"無法辨識"。` }
+          ]
+        }]
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `HTTP ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const text = data.content.map(c => c.text || '').join('');
+    const clean = text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+
+    currentData = parsed.fields || [];
+    const conf = parsed.confidence === 'high';
+    const badge = document.getElementById('confBadge');
+    badge.className = 'badge ' + (conf ? 'badge-ok' : 'badge-warn');
+    badge.textContent = conf ? '高信心度' : '請人工確認';
+
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+    currentData.forEach((f, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="field-label">${f.label}</td><td><input class="val-input" data-i="${i}" value="${f.value.replace(/"/g,'&quot;')}" /></td>`;
+      tbody.appendChild(tr);
+    });
+    tbody.querySelectorAll('.val-input').forEach(inp => {
+      inp.addEventListener('input', e => { currentData[+e.target.dataset.i].value = e.target.value; });
+    });
+
+    document.getElementById('results').style.display = 'block';
+    statusMsg.textContent = `✓ 辨識完成，共找到 ${currentData.length} 個欄位`;
+  } catch (err) {
+    statusMsg.textContent = '辨識失敗：' + err.message;
+  } finally {
+    scanBtn.disabled = false;
+    scanBtn.innerHTML = '🔎 重新辨識';
+  }
+});
+
+// --- Copy / Export ---
+document.getElementById('copyBtn').addEventListener('click', () => {
+  const txt = currentData.map(f => `${f.label}: ${f.value}`).join('\n');
+  navigator.clipboard.writeText(txt).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = '✓ 已複製';
+    setTimeout(() => { btn.textContent = '📋 複製'; }, 1500);
+  });
+});
+
+function downloadCSV(content, filename) {
+  const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+}
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const csv = '欄位,數值\n' + currentData.map(f => `"${f.label}","${f.value}"`).join('\n');
+  downloadCSV(csv, 'label_data.csv');
+});
+
+// --- Save to history ---
+document.getElementById('saveBtn').addEventListener('click', () => {
+  if (!currentData.length) return;
+  const sn = currentData.find(f => /S\/N|SN|序號/i.test(f.label))?.value || `記錄 ${records.length + 1}`;
+  const model = currentData.find(f => /型號|model|RTBM/i.test(f.label))?.value || '';
+  records.push({ sn, model, fields: [...currentData], ts: new Date().toLocaleTimeString('zh-TW') });
+  renderHistory();
+  const btn = document.getElementById('saveBtn');
+  btn.textContent = '✓ 已加入！';
+  setTimeout(() => { btn.textContent = '＋ 加入記錄清單'; }, 1500);
+});
+
+function renderHistory() {
+  document.getElementById('historySection').style.display = 'block';
+  document.getElementById('histCount').textContent = `(${records.length} 筆)`;
+  const histList = document.getElementById('histList');
+  histList.innerHTML = '';
+  records.forEach((r, i) => {
+    const div = document.createElement('div');
+    div.className = 'hist-item';
+    div.innerHTML = `
+      <div>
+        <span style="font-weight:500;">#${i + 1} ${r.model || '設備'}</span>
+        <span class="hist-sn">${r.sn}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:12px;color:#888;">${r.ts}</span>
+        <button class="btn btn-sm" onclick="loadRecord(${i})">👁 查看</button>
+      </div>`;
+    histList.appendChild(div);
+  });
+}
+
+window.loadRecord = i => {
+  currentData = [...records[i].fields];
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+  currentData.forEach((f, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="field-label">${f.label}</td><td><input class="val-input" data-i="${idx}" value="${f.value.replace(/"/g,'&quot;')}" /></td>`;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll('.val-input').forEach(inp => {
+    inp.addEventListener('input', e => { currentData[+e.target.dataset.i].value = e.target.value; });
+  });
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('confBadge').textContent = '';
+  window.scrollTo(0, 0);
+};
+
+document.getElementById('exportAllBtn').addEventListener('click', () => {
+  if (!records.length) return;
+  const allFields = [...new Set(records.flatMap(r => r.fields.map(f => f.label)))];
+  const header = ['#', '時間', ...allFields].map(h => `"${h}"`).join(',');
+  const rows = records.map((r, i) => {
+    const map = Object.fromEntries(r.fields.map(f => [f.label, f.value]));
+    return [`"${i + 1}"`, `"${r.ts}"`, ...allFields.map(h => `"${map[h] || ''}"`)].join(',');
+  });
+  downloadCSV(header + '\n' + rows.join('\n'), 'all_devices.csv');
+});
+</script>
+</body>
+</html>
